@@ -577,8 +577,13 @@ function renderSettings() {
     </div>`;
 }
 
+function genId() {
+  try { return crypto.randomUUID(); } catch {}
+  return 'id-' + Math.random().toString(36).slice(2,10) + Date.now().toString(36);
+}
+
 function addInstance() {
-  instances.push({ id: crypto.randomUUID(), name: '', url: '' });
+  instances.push({ id: genId(), name: '', url: '' });
   renderSettings();
   // Focus the new name input
   const cards = document.querySelectorAll('.form-card');
@@ -601,7 +606,7 @@ async function saveSettings() {
     if (!url.startsWith('http')) url = 'http://' + url;
     if (!url.includes('/metrics')) url = url.replace(/\/+$/,'') + '/metrics';
     const existing = instances[i];
-    updated.push({ id: existing?.id || crypto.randomUUID(), name, url });
+    updated.push({ id: existing?.id || genId(), name, url });
   });
   instances = updated;
   try {
