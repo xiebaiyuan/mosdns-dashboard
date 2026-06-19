@@ -1,0 +1,12 @@
+services:
+  mosdns-dashboard:
+    build: .
+    container_name: mosdns-dashboard
+    restart: unless-stopped
+    ports:
+      - "49240:49240"
+    volumes:
+      - ./config.json:/data/config.json
+    environment:
+      - PORT=49240
+      - CONFIG_PATH=/data/config.json

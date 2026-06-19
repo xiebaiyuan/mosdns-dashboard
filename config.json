@@ -1,0 +1,19 @@
+{
+  "instances": [
+    {
+      "id": "a1b2c3d4-251",
+      "name": "mosdns-251",
+      "url": "http://192.168.50.251:8080/metrics"
+    },
+    {
+      "id": "a1b2c3d4-252",
+      "name": "mosdns-252",
+      "url": "http://192.168.50.252:8080/metrics"
+    },
+    {
+      "id": "a1b2c3d4-236",
+      "name": "mosdns-236",
+      "url": "http://192.168.50.236:8080/metrics"
+    }
+  ]
+}

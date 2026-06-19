@@ -1,0 +1,689 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>mosdns Dashboard</title>
+<script src="/vendor/chart.umd.min.js"></script>
+<style>
+/* ===== Theme ===== */
+:root {
+  --bg: #0f1117; --surface: #1a1d27; --surface-2: #22252f; --border: #2a2d3a;
+  --text: #e8eaed; --text-2: #9aa0ac; --text-3: #6b7280;
+  --accent: #6c8cff; --green: #4ecdc4; --red: #ff6b6b; --yellow: #ffd93d; --pink: #ff6b9d;
+  --radius: 14px; --radius-sm: 10px;
+}
+[data-theme="light"] {
+  --bg: #f5f5f7; --surface: #ffffff; --surface-2: #f0f0f2; --border: #e0e0e4;
+  --text: #1d1d1f; --text-2: #6e6e73; --text-3: #aeaeb2;
+  --accent: #4a6cf7; --green: #34c7b4; --red: #ff4757; --yellow: #f0a030; --pink: #e84393;
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', system-ui, sans-serif;
+  background: var(--bg); color: var(--text); min-height: 100vh;
+  -webkit-font-smoothing: antialiased; transition: background .25s, color .25s;
+}
+
+/* ===== Top bar ===== */
+.topbar {
+  display: flex; align-items: center; gap: 10px; padding: 12px 16px;
+  border-bottom: 1px solid var(--border); background: var(--bg);
+  position: sticky; top: 0; z-index: 100;
+}
+.topbar-title { font-size: 17px; font-weight: 700; letter-spacing: -.3px; display: flex; align-items: center; gap: 8px; }
+.topbar-title .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+.topbar-spacer { flex: 1; }
+.topbar-btn {
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+  width: 36px; height: 36px; border-radius: 8px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 16px; transition: all .15s;
+}
+.topbar-btn:hover { background: var(--border); color: var(--text); }
+.topbar-back { font-size: 18px; }
+
+/* ===== Container ===== */
+.container { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.hidden { display: none !important; }
+
+/* ===== Overview ===== */
+.overview-header { margin-bottom: 16px; }
+.overview-header h2 { font-size: 14px; color: var(--text-2); font-weight: 500; text-transform: uppercase; letter-spacing: .6px; }
+.instance-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+
+.instance-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 20px; cursor: pointer; transition: all .2s; position: relative; overflow: hidden;
+}
+.instance-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 4px 16px rgba(0,0,0,.15); }
+.instance-card::before {
+  content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+  border-radius: var(--radius) var(--radius) 0 0; background: var(--accent);
+}
+.instance-card .name { font-size: 16px; font-weight: 600; margin-bottom: 4px; display: flex; align-items: center; gap: 8px; }
+.instance-card .url { font-size: 12px; color: var(--text-3); font-family: monospace; margin-bottom: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.instance-card .status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.instance-card .status-dot.ok { background: var(--green); box-shadow: 0 0 6px var(--green); }
+.instance-card .status-dot.err { background: var(--red); box-shadow: 0 0 6px var(--red); }
+.instance-card .status-dot.loading { background: var(--yellow); }
+.instance-card .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.instance-card .metric { }
+.instance-card .metric-label { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .3px; }
+.instance-card .metric-value { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; margin-top: 2px; }
+.instance-card .metric-sub { font-size: 11px; color: var(--text-2); }
+.instance-card .error-text { font-size: 13px; color: var(--red); padding: 20px 0; text-align: center; }
+
+.add-card {
+  background: var(--surface); border: 2px dashed var(--border); border-radius: var(--radius);
+  padding: 40px 20px; cursor: pointer; transition: all .2s; text-align: center;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
+  color: var(--text-3); min-height: 180px;
+}
+.add-card:hover { border-color: var(--accent); color: var(--accent); }
+.add-card .plus { font-size: 28px; }
+.add-card .label { font-size: 13px; }
+
+/* ===== Detail ===== */
+.detail-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.detail-header h2 { font-size: 18px; font-weight: 600; }
+.detail-header .addr { font-size: 12px; color: var(--text-3); font-family: monospace; }
+.detail-uptime { font-size: 12px; color: var(--text-2); margin-left: auto; }
+
+.hero-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 16px; }
+.hero-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  padding: 14px; position: relative; overflow: hidden;
+}
+.hero-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; border-radius: var(--radius-sm) var(--radius-sm) 0 0; }
+.hero-card:nth-child(1)::before { background: var(--accent); }
+.hero-card:nth-child(2)::before { background: var(--green); }
+.hero-card:nth-child(3)::before { background: var(--pink); }
+.hero-card:nth-child(4)::before { background: var(--yellow); }
+.hero-label { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px; }
+.hero-value { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hero-sub { font-size: 11px; color: var(--text-2); margin-top: 2px; }
+
+.section { margin-bottom: 16px; }
+.section-title { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: .7px; margin-bottom: 10px; }
+.cards-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px,1fr)); gap: 10px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 16px; }
+.card-title { font-size: 12px; color: var(--text-2); margin-bottom: 14px; font-weight: 500; }
+.chart-container { position: relative; height: 170px; }
+
+.metric-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.metric-row:last-child { border-bottom: none; }
+.metric-name { font-size: 13px; color: var(--text-2); }
+.metric-val { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.progress-wrap { margin-top: 10px; }
+.progress-label { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-2); margin-bottom: 5px; }
+.progress-bar { height: 5px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
+.progress-fill { height: 100%; border-radius: 3px; transition: width .5s; }
+.progress-fill.mem { background: linear-gradient(90deg,var(--accent),var(--green)); }
+.progress-fill.heap { background: linear-gradient(90deg,var(--pink),var(--yellow)); }
+.progress-fill.fd { background: linear-gradient(90deg,var(--green),var(--accent)); }
+
+.ring-wrap { display: flex; align-items: center; justify-content: center; gap: 18px; padding: 6px 0; }
+.ring-container { position: relative; width: 100px; height: 100px; flex-shrink: 0; }
+.ring-container canvas { display: block; width: 100px; height: 100px; }
+.ring-label { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.ring-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ring-text { font-size: 10px; color: var(--text-2); }
+.ring-stats { display: flex; flex-direction: column; gap: 5px; }
+.ring-stat { display: flex; align-items: center; gap: 7px; font-size: 12px; }
+.ring-stat .dot-sm { width: 7px; height: 7px; border-radius: 2px; flex-shrink: 0; }
+
+/* ===== Settings ===== */
+.settings-header { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.settings-header h2 { font-size: 18px; font-weight: 600; }
+
+.form-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 16px; margin-bottom: 10px; position: relative;
+}
+.form-card .remove-btn {
+  position: absolute; top: 12px; right: 12px; background: none; border: none;
+  color: var(--text-3); cursor: pointer; font-size: 16px; padding: 4px;
+}
+.form-card .remove-btn:hover { color: var(--red); }
+.form-row { display: flex; gap: 10px; align-items: center; }
+.form-field { flex: 1; }
+.form-field label { display: block; font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .3px; margin-bottom: 4px; }
+.form-field input {
+  width: 100%; background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px;
+  color: var(--text); padding: 9px 12px; font-size: 14px; outline: none; transition: border-color .15s;
+}
+.form-field input:focus { border-color: var(--accent); }
+.form-field input.mono { font-family: monospace; font-size: 13px; }
+
+.btn-row { display: flex; gap: 10px; margin-top: 16px; }
+.btn {
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text-2);
+  padding: 9px 18px; border-radius: 8px; font-size: 14px; cursor: pointer; transition: all .15s;
+}
+.btn:hover { background: var(--border); color: var(--text); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.primary:hover { opacity: .85; }
+.btn.danger { color: var(--red); }
+.btn.danger:hover { background: rgba(255,107,107,.1); }
+
+.toast {
+  position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px 20px; font-size: 13px; color: var(--text); z-index: 999;
+  box-shadow: 0 4px 20px rgba(0,0,0,.3); transition: opacity .3s, transform .3s;
+  opacity: 0; pointer-events: none;
+}
+.toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+/* ===== Responsive ===== */
+@media (max-width: 768px) {
+  .hero-row { grid-template-columns: repeat(2,1fr); gap: 8px; }
+  .hero-value { font-size: 18px; }
+  .instance-grid { grid-template-columns: 1fr; }
+  .form-row { flex-direction: column; gap: 8px; }
+  .form-field { width: 100%; }
+  .container { padding: 12px; }
+}
+@media (max-width: 480px) {
+  .hero-card { padding: 12px; }
+  .hero-value { font-size: 16px; }
+  .cards-grid { grid-template-columns: 1fr; }
+  .ring-wrap { flex-direction: column; }
+}
+
+::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- Top bar -->
+<div class="topbar" id="topbar">
+  <span class="topbar-title"><span class="dot"></span>mosdns</span>
+  <span class="topbar-spacer"></span>
+  <button class="topbar-btn" id="btn-theme" title="切换主题">🌙</button>
+  <button class="topbar-btn" id="btn-settings" title="设置">⚙</button>
+</div>
+
+<div class="container" id="app"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ===== State =====
+let instances = [];
+let charts = {};
+let currentView = 'overview'; // overview | detail | settings
+let currentDetailId = null;
+
+// ===== Theme =====
+function initTheme() {
+  const saved = localStorage.getItem('theme');
+  if (saved) {
+    document.documentElement.setAttribute('data-theme', saved);
+  } else {
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.setAttribute('data-theme', prefersDark ? 'dark' : 'light');
+  }
+  updateThemeBtn();
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-theme');
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-theme', next);
+  localStorage.setItem('theme', next);
+  updateThemeBtn();
+}
+function updateThemeBtn() {
+  const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+  document.getElementById('btn-theme').textContent = isDark ? '☀' : '🌙';
+}
+
+// ===== Toast =====
+function toast(msg, ms=2000) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), ms);
+}
+
+// ===== Helpers =====
+const v = (m, name) => m[name]?.[0]?.value ?? 0;
+function fmt(b) {
+  if (b >= 1e9) return (b/1e9).toFixed(2)+' GB';
+  if (b >= 1e6) return (b/1e6).toFixed(1)+' MB';
+  if (b >= 1e3) return (b/1e3).toFixed(1)+' KB';
+  return b.toFixed(0)+' B';
+}
+function fmtInt(n) {
+  if (n >= 1e6) return (n/1e6).toFixed(1)+'M';
+  if (n >= 1e3) return (n/1e3).toFixed(1)+'K';
+  return n.toLocaleString();
+}
+
+// ===== Prometheus parser =====
+function parseMetrics(text) {
+  const metrics = {};
+  for (const line of text.split('\n')) {
+    if (!line || line.startsWith('#')) continue;
+    const m = line.match(/^([a-zA-Z_:][a-zA-Z0-9_:]*)(?:\{([^}]*)\})?\s+(.+)$/);
+    if (!m) continue;
+    const labels = {};
+    if (m[2]) {
+      for (const p of m[2].split(',')) {
+        const i = p.indexOf('=');
+        if (i > 0) labels[p.slice(0,i).trim()] = p.slice(i+1).replace(/^"|"$/g,'');
+      }
+    }
+    if (!metrics[m[1]]) metrics[m[1]] = [];
+    metrics[m[1]].push({ labels, value: parseFloat(m[3]) });
+  }
+  return metrics;
+}
+
+// ===== Detect cache format =====
+function detectCaches(m) {
+  if (m['mosdns_cache_query_total']) {
+    const tags = {};
+    for (const e of m['mosdns_cache_query_total']) {
+      const tag = e.labels.tag || 'default';
+      tags[tag] = {
+        size: m['mosdns_cache_size_current']?.find(x => x.labels.tag === tag)?.value ?? 0,
+        hit: m['mosdns_cache_hit_total']?.find(x => x.labels.tag === tag)?.value ?? 0,
+        lazyHit: m['mosdns_cache_lazy_hit_total']?.find(x => x.labels.tag === tag)?.value ?? 0,
+        query: e.value,
+      };
+    }
+    return tags;
+  }
+  const old = {};
+  for (const [prefix, label] of [['cache_lan','lan'],['cache_wan','wan'],['_default_cache','default']]) {
+    const q = v(m, `mosdns_plugin_${prefix}_query_total`);
+    if (q > 0 || v(m, `mosdns_plugin_${prefix}_cache_size`) > 0) {
+      old[label] = {
+        size: v(m, `mosdns_plugin_${prefix}_cache_size`),
+        hit: v(m, `mosdns_plugin_${prefix}_hit_total`),
+        lazyHit: v(m, `mosdns_plugin_${prefix}_lazy_hit_total`),
+        query: q,
+      };
+    }
+  }
+  return old;
+}
+
+function summarizeMetrics(m) {
+  const caches = detectCaches(m);
+  const names = Object.keys(caches);
+  const totalQ = names.reduce((s,n) => s+caches[n].query, 0);
+  const totalH = names.reduce((s,n) => s+caches[n].hit, 0);
+  const totalSize = names.reduce((s,n) => s+caches[n].size, 0);
+  const rss = v(m, 'process_resident_memory_bytes');
+  const start = v(m, 'process_start_time_seconds');
+  const now = Date.now()/1000;
+  const upSec = now - start;
+  return { totalQ, hitRate: totalQ>0?(totalH/totalQ*100):0, totalSize, rss, upSec };
+}
+
+// ===== API =====
+async function apiGet(path) {
+  const r = await fetch(path);
+  return r.json();
+}
+async function apiPost(path, body) {
+  const r = await fetch(path, { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body) });
+  return r.json();
+}
+async function fetchMetrics(url) {
+  const r = await fetch(`/api/metrics?url=${encodeURIComponent(url)}`);
+  if (!r.ok) throw new Error(await r.text());
+  return parseMetrics(await r.text());
+}
+
+// ===== Router =====
+function navigate(view, id) {
+  currentView = view;
+  currentDetailId = id || null;
+  if (view === 'overview') location.hash = '';
+  else if (view === 'detail') location.hash = `detail/${id}`;
+  else if (view === 'settings') location.hash = 'settings';
+  render();
+}
+function handleHash() {
+  const h = location.hash.slice(1);
+  if (h.startsWith('detail/')) { currentView = 'detail'; currentDetailId = h.split('/')[1]; }
+  else if (h === 'settings') { currentView = 'settings'; }
+  else { currentView = 'overview'; currentDetailId = null; }
+  render();
+}
+
+// ===== Render =====
+function render() {
+  // Top bar buttons
+  const settingsBtn = document.getElementById('btn-settings');
+  settingsBtn.onclick = () => navigate(currentView === 'settings' ? 'overview' : 'settings');
+  settingsBtn.textContent = currentView === 'settings' ? '✕' : '⚙';
+
+  if (currentView === 'overview') renderOverview();
+  else if (currentView === 'detail') renderDetail();
+  else if (currentView === 'settings') renderSettings();
+}
+
+// ===== Overview =====
+function renderOverview() {
+  const app = document.getElementById('app');
+  let html = '<div class="overview-header"><h2>实例列表</h2></div><div class="instance-grid">';
+  instances.forEach(inst => {
+    html += `
+      <div class="instance-card" data-id="${inst.id}" onclick="navigate('detail','${inst.id}')">
+        <div class="name"><span class="status-dot loading"></span>${esc(inst.name)}</div>
+        <div class="url">${esc(inst.url)}</div>
+        <div class="metrics" id="card-metrics-${inst.id}">
+          <div class="metric"><div class="metric-label">查询</div><div class="metric-value">--</div></div>
+          <div class="metric"><div class="metric-label">缓存</div><div class="metric-value">--</div></div>
+          <div class="metric"><div class="metric-label">内存</div><div class="metric-value">--</div></div>
+          <div class="metric"><div class="metric-label">运行</div><div class="metric-value">--</div></div>
+        </div>
+      </div>`;
+  });
+  html += `
+    <div class="add-card" onclick="navigate('settings')">
+      <span class="plus">+</span>
+      <span class="label">添加实例</span>
+    </div>
+  </div>`;
+  app.innerHTML = html;
+  // Fetch all
+  instances.forEach(inst => loadOverviewCard(inst));
+}
+
+async function loadOverviewCard(inst) {
+  try {
+    const m = await fetchMetrics(inst.url);
+    const s = summarizeMetrics(m);
+    const card = document.querySelector(`.instance-card[data-id="${inst.id}"]`);
+    if (!card) return;
+    const dot = card.querySelector('.status-dot');
+    dot.className = 'status-dot ok';
+    const d = Math.floor(s.upSec/86400), h = Math.floor((s.upSec%86400)/3600), mi = Math.floor((s.upSec%3600)/60);
+    const el = document.getElementById(`card-metrics-${inst.id}`);
+    if (el) el.innerHTML = `
+      <div class="metric"><div class="metric-label">查询</div><div class="metric-value">${fmtInt(s.totalQ)}</div><div class="metric-sub">命中 ${s.hitRate.toFixed(1)}%</div></div>
+      <div class="metric"><div class="metric-label">缓存</div><div class="metric-value">${fmtInt(s.totalSize)}</div><div class="metric-sub">records</div></div>
+      <div class="metric"><div class="metric-label">内存</div><div class="metric-value">${fmt(s.rss)}</div><div class="metric-sub">RSS</div></div>
+      <div class="metric"><div class="metric-label">运行</div><div class="metric-value">${d>0?d+'d ':''}${h}h${mi}m</div></div>`;
+  } catch (e) {
+    const card = document.querySelector(`.instance-card[data-id="${inst.id}"]`);
+    if (!card) return;
+    card.querySelector('.status-dot').className = 'status-dot err';
+    const el = document.getElementById(`card-metrics-${inst.id}`);
+    if (el) el.innerHTML = `<div style="grid-column:1/-1"><div class="error-text">连接失败: ${esc(e.message)}</div></div>`;
+  }
+}
+
+// ===== Detail =====
+function renderDetail() {
+  const inst = instances.find(i => i.id === currentDetailId);
+  if (!inst) { navigate('overview'); return; }
+  const app = document.getElementById('app');
+  app.innerHTML = `
+    <div class="detail-header">
+      <button class="topbar-btn topbar-back" onclick="navigate('overview')">←</button>
+      <div><h2>${esc(inst.name)}</h2><div class="addr">${esc(inst.url)}</div></div>
+      <span class="detail-uptime" id="detail-uptime"></span>
+    </div>
+    <div id="detail-content"><div style="display:flex;align-items:center;justify-content:center;min-height:40vh;flex-direction:column;gap:12px"><div class="spinner" style="width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .7s linear infinite"></div><span style="color:var(--text-2);font-size:13px">加载中...</span></div></div>
+    <style>@keyframes spin{to{transform:rotate(360deg)}}</style>`;
+  loadDetail(inst);
+}
+
+async function loadDetail(inst) {
+  try {
+    const m = await fetchMetrics(inst.url);
+    renderDetailContent(m, inst);
+  } catch (e) {
+    document.getElementById('detail-content').innerHTML = `<div style="text-align:center;padding:60px 0;color:var(--red)">${esc(e.message)}</div>`;
+  }
+}
+
+function renderDetailContent(m, inst) {
+  const goroutines = v(m,'go_goroutines');
+  const threads = v(m,'go_threads');
+  const rss = v(m,'process_resident_memory_bytes');
+  const goVer = m['go_info']?.[0]?.labels?.version || '?';
+  const start = v(m,'process_start_time_seconds');
+  const cpu = v(m,'process_cpu_seconds_total');
+  const openFds = v(m,'process_open_fds');
+  const maxFds = v(m,'process_max_fds');
+  const gcCount = v(m,'go_gc_duration_seconds_count');
+  const gcP99 = m['go_gc_duration_seconds']?.find(e=>e.labels.quantile==='1')?.value||0;
+  const memAlloc = v(m,'go_memstats_alloc_bytes');
+  const memSys = v(m,'go_memstats_sys_bytes');
+  const heapAlloc = v(m,'go_memstats_heap_alloc_bytes');
+  const heapSys = v(m,'go_memstats_heap_sys_bytes');
+  const netRx = v(m,'process_network_receive_bytes_total');
+  const netTx = v(m,'process_network_transmit_bytes_total');
+
+  const upSec = Date.now()/1000 - start;
+  const d = Math.floor(upSec/86400), h = Math.floor((upSec%86400)/3600), mi = Math.floor((upSec%3600)/60);
+  document.getElementById('detail-uptime').textContent = `运行 ${d>0?d+'d ':''}${h}h ${mi}m`;
+
+  const caches = detectCaches(m);
+  const cacheNames = Object.keys(caches);
+  const totalQ = cacheNames.reduce((s,n)=>s+caches[n].query,0);
+  const totalH = cacheNames.reduce((s,n)=>s+caches[n].hit,0);
+  const hitRate = totalQ>0?(totalH/totalQ*100):0;
+  const totalSize = cacheNames.reduce((s,n)=>s+caches[n].size,0);
+
+  const COLORS = ['#6c8cff','#4ecdc4','#ffd93d','#ff6b9d','#a78bfa','#f97316'];
+
+  let cacheHTML = '';
+  if (cacheNames.length > 0) {
+    cacheHTML = `<div class="section"><div class="section-title">DNS 缓存</div><div class="cards-grid">`;
+    cacheNames.forEach((name,i) => {
+      const c = caches[name];
+      const rate = c.query>0?(c.hit/c.query*100):0;
+      const color = COLORS[i%COLORS.length];
+      cacheHTML += `
+        <div class="card">
+          <div class="card-title">${esc(name)}</div>
+          <div class="ring-wrap">
+            <div class="ring-container"><canvas id="ring-${i}" width="100" height="100"></canvas>
+              <div class="ring-label"><span class="ring-value">${rate.toFixed(0)}%</span><span class="ring-text">命中率</span></div>
+            </div>
+            <div class="ring-stats">
+              <div class="ring-stat"><span class="dot-sm" style="background:var(--accent)"></span>查询 ${fmtInt(c.query)}</div>
+              <div class="ring-stat"><span class="dot-sm" style="background:var(--green)"></span>命中 ${fmtInt(c.hit)}</div>
+              <div class="ring-stat"><span class="dot-sm" style="background:var(--yellow)"></span>过期 ${fmtInt(c.lazyHit)}</div>
+              <div class="ring-stat"><span class="dot-sm" style="background:var(--text-3)"></span>大小 ${fmtInt(c.size)}</div>
+            </div>
+          </div>
+        </div>`;
+    });
+    cacheHTML += `</div></div>`;
+  }
+
+  document.getElementById('detail-content').innerHTML = `
+    <div class="hero-row">
+      <div class="hero-card"><div class="hero-label">DNS 查询</div><div class="hero-value">${fmtInt(totalQ)}</div><div class="hero-sub">命中 ${hitRate.toFixed(1)}%</div></div>
+      <div class="hero-card"><div class="hero-label">缓存</div><div class="hero-value">${fmtInt(totalSize)}</div><div class="hero-sub">${cacheNames.length} 组</div></div>
+      <div class="hero-card"><div class="hero-label">Goroutines</div><div class="hero-value">${fmtInt(goroutines)}</div><div class="hero-sub">${threads} threads</div></div>
+      <div class="hero-card"><div class="hero-label">内存</div><div class="hero-value">${fmt(rss)}</div><div class="hero-sub">${goVer}</div></div>
+    </div>
+    ${cacheHTML}
+    ${cacheNames.length > 0 ? `
+    <div class="section"><div class="section-title">查询分布</div><div class="cards-grid">
+      <div class="card"><div class="card-title">各缓存组</div><div class="chart-container"><canvas id="chart-query"></canvas></div></div>
+      <div class="card"><div class="card-title">命中 vs 未命中</div><div class="chart-container"><canvas id="chart-hitmiss"></canvas></div></div>
+    </div></div>` : ''}
+    <div class="section"><div class="section-title">内存</div><div class="cards-grid">
+      <div class="card">
+        <div class="card-title">堆内存</div>
+        <div class="progress-wrap"><div class="progress-label"><span>Heap Alloc / Sys</span><span>${fmt(heapAlloc)} / ${fmt(heapSys)}</span></div><div class="progress-bar"><div class="progress-fill heap" style="width:${heapSys?(heapAlloc/heapSys*100).toFixed(1):0}%"></div></div></div>
+        <div class="progress-wrap" style="margin-top:12px"><div class="progress-label"><span>Total Alloc / Sys</span><span>${fmt(memAlloc)} / ${fmt(memSys)}</span></div><div class="progress-bar"><div class="progress-fill mem" style="width:${memSys?(memAlloc/memSys*100).toFixed(1):0}%"></div></div></div>
+      </div>
+      <div class="card"><div class="card-title">分布</div><div class="chart-container"><canvas id="chart-mem"></canvas></div></div>
+    </div></div>
+    <div class="section"><div class="section-title">GC 与进程</div><div class="cards-grid">
+      <div class="card">
+        <div class="card-title">垃圾回收</div>
+        <div class="metric-row"><span class="metric-name">GC 次数</span><span class="metric-val">${fmtInt(gcCount)}</span></div>
+        <div class="metric-row"><span class="metric-name">P99 暂停</span><span class="metric-val">${(gcP99*1000).toFixed(2)} ms</span></div>
+        <div class="metric-row"><span class="metric-name">下次 GC</span><span class="metric-val">${fmt(v(m,'go_memstats_next_gc_bytes'))}</span></div>
+        <div class="metric-row"><span class="metric-name">CPU</span><span class="metric-val">${cpu.toFixed(2)}s</span></div>
+      </div>
+      <div class="card">
+        <div class="card-title">进程</div>
+        <div class="progress-wrap"><div class="progress-label"><span>FD</span><span>${openFds}/${maxFds}</span></div><div class="progress-bar"><div class="progress-fill fd" style="width:${(openFds/maxFds*100).toFixed(1)}%"></div></div></div>
+        <div class="metric-row" style="margin-top:12px"><span class="metric-name">虚拟内存</span><span class="metric-val">${fmt(v(m,'process_virtual_memory_bytes'))}</span></div>
+        <div class="metric-row"><span class="metric-name">堆对象</span><span class="metric-val">${fmtInt(v(m,'go_memstats_heap_objects'))}</span></div>
+        ${netRx>0?`<div class="metric-row"><span class="metric-name">网络 RX/TX</span><span class="metric-val">${fmt(netRx)} / ${fmt(netTx)}</span></div>`:''}
+      </div>
+    </div></div>`;
+
+  // Draw rings
+  cacheNames.forEach((name,i) => {
+    drawRing(`ring-${i}`, caches[name].hit, caches[name].query - caches[name].hit, COLORS[i%COLORS.length]);
+  });
+  if (cacheNames.length > 0) { drawQueryChart(cacheNames, caches, COLORS); drawHitMissChart(cacheNames, caches); }
+  drawMemChart(m);
+}
+
+// ===== Settings =====
+function renderSettings() {
+  const app = document.getElementById('app');
+  let cards = '';
+  instances.forEach((inst,i) => {
+    cards += `
+      <div class="form-card" data-idx="${i}">
+        <button class="remove-btn" onclick="removeInstance(${i})" title="删除">✕</button>
+        <div class="form-row">
+          <div class="form-field"><label>名称</label><input value="${esc(inst.name)}" data-field="name" placeholder="例: NAS mosdns"></div>
+          <div class="form-field"><label>Metrics URL</label><input class="mono" value="${esc(inst.url)}" data-field="url" placeholder="http://192.168.x.x:8080/metrics"></div>
+        </div>
+      </div>`;
+  });
+  app.innerHTML = `
+    <div class="settings-header">
+      <button class="topbar-btn topbar-back" onclick="navigate('overview')">←</button>
+      <h2>设置</h2>
+    </div>
+    ${cards}
+    <div class="btn-row">
+      <button class="btn" onclick="addInstance()">+ 添加实例</button>
+      <div style="flex:1"></div>
+      <button class="btn primary" onclick="saveSettings()">保存</button>
+    </div>`;
+}
+
+function addInstance() {
+  instances.push({ id: crypto.randomUUID(), name: '', url: '' });
+  renderSettings();
+  // Focus the new name input
+  const cards = document.querySelectorAll('.form-card');
+  const last = cards[cards.length-1];
+  if (last) last.querySelector('input[data-field="name"]').focus();
+}
+
+function removeInstance(idx) {
+  instances.splice(idx, 1);
+  renderSettings();
+}
+
+async function saveSettings() {
+  const cards = document.querySelectorAll('.form-card');
+  const updated = [];
+  cards.forEach((card,i) => {
+    const name = card.querySelector('input[data-field="name"]').value.trim();
+    let url = card.querySelector('input[data-field="url"]').value.trim();
+    if (!name || !url) return;
+    if (!url.startsWith('http')) url = 'http://' + url;
+    if (!url.includes('/metrics')) url = url.replace(/\/+$/,'') + '/metrics';
+    const existing = instances[i];
+    updated.push({ id: existing?.id || crypto.randomUUID(), name, url });
+  });
+  instances = updated;
+  try {
+    await apiPost('/api/config', { instances });
+    toast('已保存');
+    navigate('overview');
+  } catch (e) {
+    toast('保存失败: ' + e.message);
+  }
+}
+
+// ===== Ring =====
+function drawRing(id, hit, miss, color) {
+  const canvas = document.getElementById(id);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const total = hit + miss, ratio = total > 0 ? hit / total : 0;
+  const size = 100, dpr = window.devicePixelRatio || 1;
+  canvas.width = size*dpr; canvas.height = size*dpr;
+  ctx.scale(dpr, dpr);
+  const cx=size/2, cy=size/2, r=38, lw=9;
+  ctx.beginPath(); ctx.arc(cx,cy,r,0,Math.PI*2);
+  ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--border').trim(); ctx.lineWidth=lw; ctx.stroke();
+  if (ratio > 0) {
+    ctx.beginPath(); ctx.arc(cx,cy,r,-Math.PI/2,-Math.PI/2+Math.PI*2*ratio);
+    ctx.strokeStyle=color; ctx.lineWidth=lw; ctx.lineCap='round'; ctx.stroke();
+  }
+}
+
+// ===== Charts =====
+function destroyCharts() { Object.values(charts).forEach(c=>c?.destroy()); charts={}; }
+function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function drawQueryChart(names, caches, colors) {
+  const ctx = document.getElementById('chart-query'); if (!ctx) return;
+  if (charts.query) charts.query.destroy();
+  const c2 = cssVar('--text-2'), cb = cssVar('--border');
+  charts.query = new Chart(ctx, {
+    type:'bar', data:{ labels:names, datasets:[
+      {label:'查询',data:names.map(n=>caches[n].query),backgroundColor:'#6c8cff',borderRadius:6,barPercentage:.6},
+      {label:'命中',data:names.map(n=>caches[n].hit),backgroundColor:'#4ecdc4',borderRadius:6,barPercentage:.6},
+      {label:'过期',data:names.map(n=>caches[n].lazyHit),backgroundColor:'#ffd93d',borderRadius:6,barPercentage:.6},
+    ]}, options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:c2,font:{size:11}}}},scales:{x:{ticks:{color:c2},grid:{color:cb}},y:{ticks:{color:c2},grid:{color:cb}}}}
+  });
+}
+
+function drawHitMissChart(names, caches) {
+  const ctx = document.getElementById('chart-hitmiss'); if (!ctx) return;
+  if (charts.hitmiss) charts.hitmiss.destroy();
+  const tH=names.reduce((s,n)=>s+caches[n].hit,0), tL=names.reduce((s,n)=>s+caches[n].lazyHit,0), tQ=names.reduce((s,n)=>s+caches[n].query,0);
+  const c2 = cssVar('--text-2');
+  charts.hitmiss = new Chart(ctx, {
+    type:'doughnut', data:{labels:['命中','过期','未命中'],datasets:[{data:[tH,tL,Math.max(0,tQ-tH-tL)],backgroundColor:['#4ecdc4','#ffd93d','#ff6b6b'],borderWidth:0,spacing:2}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'65%',plugins:{legend:{position:'bottom',labels:{color:c2,font:{size:11},padding:10}}}}
+  });
+}
+
+function drawMemChart(m) {
+  const ctx = document.getElementById('chart-mem'); if (!ctx) return;
+  if (charts.mem) charts.mem.destroy();
+  const c2 = cssVar('--text-2');
+  charts.mem = new Chart(ctx, {
+    type:'doughnut', data:{labels:['Heap','Stack','GC','MSpan','MCache','Other'],datasets:[{data:[v(m,'go_memstats_heap_inuse_bytes'),v(m,'go_memstats_stack_inuse_bytes'),v(m,'go_memstats_gc_sys_bytes'),v(m,'go_memstats_mspan_sys_bytes'),v(m,'go_memstats_mcache_sys_bytes'),v(m,'go_memstats_other_sys_bytes')],backgroundColor:['#6c8cff','#4ecdc4','#ff6b9d','#ffd93d','#a78bfa','#6b7280'],borderWidth:0,spacing:2}]},
+    options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{position:'bottom',labels:{color:c2,font:{size:11},padding:8}}}}
+  });
+}
+
+// ===== Utils =====
+function esc(s) { const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+
+// ===== Init =====
+document.getElementById('btn-theme').onclick = toggleTheme;
+window.addEventListener('hashchange', handleHash);
+
+(async function() {
+  initTheme();
+  try {
+    const cfg = await apiGet('/api/config');
+    instances = cfg.instances || [];
+  } catch { instances = []; }
+  handleHash();
+})();
+</script>
+</body>
+</html>
